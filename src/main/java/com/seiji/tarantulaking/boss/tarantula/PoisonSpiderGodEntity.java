@@ -9,6 +9,7 @@ import com.seiji.tarantulaking.core.registry.ModEntities;
 import com.seiji.tarantulaking.core.registry.ModItems;
 import com.seiji.tarantulaking.core.registry.ModSounds;
 import net.minecraft.core.NonNullList;
+import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -47,10 +48,10 @@ import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache
 import software.bernie.geckolib.core.animation.AnimatableManager;
 import software.bernie.geckolib.core.animation.AnimationController;
 import software.bernie.geckolib.core.animation.RawAnimation;
-import software.bernie.geckolib.core.object.PlayState;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
 import javax.annotation.Nullable;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
@@ -63,8 +64,8 @@ import java.util.UUID;
  * Specs:
  * - HP: 1,000 | Armor: 30 | Armor Toughness: 20 | Per-hit cap: 5% (50)
  * - 2 irreversible phases (Phase 2 at HP <= 500, continues at 500 HP)
- * - Constant Regeneration X (stopped 4s per Bane of Arthropods hit; 99% DR without Bane)
- * - Attacks: High-Speed Slash, Predation (Fang Restraint + Leap Bite), Summon, Poison Lv.20 + Lethal Poisoning
+ * - Constant Regeneration X (stopped 10s per Bane of Arthropods hit; 99% DR without Bane)
+ * - Attacks: Bite, Slash, Predation, Summon, Web Snare, Venom Fan, Phase 2 Quake
  * - Phase 2 Domain: Night + Poison Moon + Spider/Cave Spider swarm (ATK 15, HP 40, cap 120, despawn on death)
  * - Drops: Unbreakable Venom God Sword + 3 packed Shulker Boxes of Spider Legs (5,184 total)
  */
@@ -73,11 +74,6 @@ public class PoisonSpiderGodEntity extends AbstractInsectBoss implements GeoEnti
 
     private static final RawAnimation ANIM_IDLE = RawAnimation.begin().thenLoop("animation.goliath_tarantula.idle");
     private static final RawAnimation ANIM_WALK = RawAnimation.begin().thenLoop("animation.goliath_tarantula.walk");
-    private static final RawAnimation ANIM_SLASH = RawAnimation.begin().thenPlay("animation.goliath_tarantula.slash");
-    private static final RawAnimation ANIM_RESTRAINT = RawAnimation.begin().thenPlay("animation.goliath_tarantula.predation_restraint");
-    private static final RawAnimation ANIM_LEAP = RawAnimation.begin().thenPlay("animation.goliath_tarantula.predation_leap");
-    private static final RawAnimation ANIM_ROAR = RawAnimation.begin().thenPlay("animation.goliath_tarantula.phase2_roar");
-    private static final RawAnimation ANIM_SUMMON = RawAnimation.begin().thenPlay("animation.goliath_tarantula.summon");
     private static final RawAnimation ANIM_DEATH = RawAnimation.begin().thenPlayAndHold("animation.goliath_tarantula.death");
 
     private static final EntityDataAccessor<String> DATA_ACTION_ANIM =
@@ -86,17 +82,17 @@ public class PoisonSpiderGodEntity extends AbstractInsectBoss implements GeoEnti
     private final AnimatableInstanceCache animCache = GeckoLibUtil.createInstanceCache(this);
     private final Set<UUID> activeMinions = new HashSet<>();
 
-    private int actionAnimTicks = 0;
-    private int slashCooldown = 40;
-    private int restraintCooldown = 140;
-    private int leapCooldown = 100;
-    private int summonCooldown = 160;
-    private int phase2SwarmTicker = 0;
-
-    // Fang Restraint state
-    @Nullable
-    private UUID restrainedTargetUUID;
-    private int restraintTicksRemaining = 0;
+    private static final SpiderAction[] ACTIONS = SpiderAction.values();
+    private static final float FAN_ANGLE = 25;
+    private final EnumMap<SpiderAction, Integer> readyAt = new EnumMap<>(SpiderAction.class);
+    private final Set<UUID> struck = new HashSet<>();
+    private int combatTicks;
+    private int phase2SwarmTicker;
+    @Nullable private SpiderAction currentAction;
+    @Nullable private LivingEntity actionTarget;
+    private int actionTick;
+    private float actionYaw;
+    private Vec3 aim = Vec3.ZERO;
 
     public PoisonSpiderGodEntity(EntityType<? extends Monster> type, Level level) {
         super(type, level, BossEvent.BossBarColor.PURPLE);
@@ -122,7 +118,17 @@ public class PoisonSpiderGodEntity extends AbstractInsectBoss implements GeoEnti
     @Override
     protected void registerGoals() {
         this.goalSelector.addGoal(0, new FloatGoal(this));
-        this.goalSelector.addGoal(2, new MeleeAttackGoal(this, 1.15D, true));
+        this.goalSelector.addGoal(2, new MeleeAttackGoal(this, 1.15D, true) {
+            @Override
+            public void tick() {
+                if (currentAction == null) super.tick();
+            }
+
+            @Override
+            protected void checkAndPerformAttack(LivingEntity target, double distanceSq) {
+                // Use vanilla pursuit only. Even basic attacks have a timed bite frame.
+            }
+        });
         this.goalSelector.addGoal(5, new WaterAvoidingRandomStrollGoal(this, 0.8D));
         this.goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 24.0F));
         this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));
@@ -140,20 +146,14 @@ public class PoisonSpiderGodEntity extends AbstractInsectBoss implements GeoEnti
         this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, false));
     }
 
-    private void triggerActionAnim(String animKey, int durationTicks) {
-        this.entityData.set(DATA_ACTION_ANIM, animKey);
-        this.actionAnimTicks = durationTicks;
-    }
-
     @Override
     protected void onPhaseTransition(int oldPhase, int newPhase) {
         if (newPhase == 2 && this.level() instanceof ServerLevel serverLevel) {
             this.bossEvent.setColor(BossEvent.BossBarColor.GREEN);
-            triggerActionAnim("roar", 50);
+            startAction(SpiderAction.ROAR, getTarget());
 
             // Force night for the Poison Moon domain
             serverLevel.setDayTime(18000L);
-            this.playSound(ModSounds.POISON_SPIDER_GOD_ROAR.get(), 4.0F, 0.8F);
 
             // Toxic burst particles
             serverLevel.sendParticles(ParticleTypes.ENTITY_EFFECT,
@@ -192,168 +192,237 @@ public class PoisonSpiderGodEntity extends AbstractInsectBoss implements GeoEnti
         return hit;
     }
 
+    private boolean validVictim(@Nullable LivingEntity victim) {
+        return victim != null && victim != this && victim.isAlive() && victim.level() == level()
+                && canAttack(victim) && !isAlliedTo(victim)
+                && !(victim instanceof InsectMinion m && getUUID().equals(m.getOwnerBossUUID()));
+    }
+
+    private void startAction(SpiderAction action, @Nullable LivingEntity target) {
+        currentAction = action;
+        actionTick = 0;
+        actionTarget = target;
+        aim = target == null ? position() : target.position();
+        actionYaw = target == null ? getYRot() :
+                (float) Math.toDegrees(Math.atan2(getX() - aim.x, aim.z - getZ()));
+        struck.clear();
+        getNavigation().stop();
+        faceAim();
+        entityData.set(DATA_ACTION_ANIM, action.name());
+        readyAt.put(action, combatTicks + (getPhase() >= 2 ? action.enragedCooldown : action.cooldown));
+    }
+
+    private void faceAim() {
+        setYRot(actionYaw);
+        setYHeadRot(actionYaw);
+        setYBodyRot(actionYaw);
+        setSpeed(0);
+    }
+
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
-
-        if (actionAnimTicks > 0) {
-            actionAnimTicks--;
-            if (actionAnimTicks == 0) {
-                this.entityData.set(DATA_ACTION_ANIM, "");
-            }
-        }
-
-        // Phase 2 trigger at HP <= 50% (500 HP), continuing at 500 HP
-        if (getPhase() == 1 && this.getHealth() <= this.getMaxHealth() * 0.5F) {
+        ServerLevel level = (ServerLevel) level();
+        if (getPhase() == 1 && getHealth() <= getMaxHealth() * 0.5F) {
             advancePhase(2);
+            return;
         }
 
-        ServerLevel serverLevel = (ServerLevel) this.level();
-
-        // Keep night & Poison Moon active during Phase 2
         if (getPhase() >= 2) {
-            if (this.tickCount % 40 == 0) {
-                long dayTime = serverLevel.getDayTime() % 24000L;
+            if (tickCount % 40 == 0) {
+                long dayTime = level.getDayTime() % 24000L;
                 if (dayTime < 13000L || dayTime > 23000L) {
-                    serverLevel.setDayTime(18000L);
+                    level.setDayTime(18000L);
                 }
-                syncPoisonMoonToNearbyPlayers(serverLevel, true);
+                syncPoisonMoonToNearbyPlayers(level, true);
             }
-
-            phase2SwarmTicker++;
-            if (phase2SwarmTicker >= 100) {
+            if (++phase2SwarmTicker >= 100) {
                 phase2SwarmTicker = 0;
-                summonSpiderWave(serverLevel, 8);
+                summonSpiderWave(level, 8);
             }
         }
 
-        // Handle active Fang Restraint predation
-        if (restraintTicksRemaining > 0) {
-            tickFangRestraint(serverLevel);
+        LivingEntity target = getTarget();
+        if (validVictim(target)) combatTicks++;
+        if (currentAction != null) {
+            getNavigation().stop();
+            faceAim();
+            tickAction(level, currentAction, ++actionTick);
+            if (actionTick >= currentAction.duration) {
+                currentAction = null;
+                actionTarget = null;
+                entityData.set(DATA_ACTION_ANIM, "");
+            }
             return;
         }
+        if (!validVictim(target) || !hasLineOfSight(target)) return;
 
-        LivingEntity target = this.getTarget();
-        if (target == null || !target.isAlive()) {
-            return;
-        }
-
-        double distSqr = this.distanceToSqr(target);
-
-        if (slashCooldown > 0) slashCooldown--;
-        if (restraintCooldown > 0) restraintCooldown--;
-        if (leapCooldown > 0) leapCooldown--;
-        if (summonCooldown > 0) summonCooldown--;
-
-        // Skill 1: High-Speed Slash (close/mid range)
-        if (slashCooldown <= 0 && distSqr <= 81.0D) {
-            performHighSpeedSlash(serverLevel, target);
-            slashCooldown = getPhase() >= 2 ? 45 : 70;
-            return;
-        }
-
-        // Skill 2: Predation ① - Fang Restraint (close range)
-        if (restraintCooldown <= 0 && distSqr <= 64.0D) {
-            startFangRestraint(target);
-            restraintCooldown = getPhase() >= 2 ? 150 : 200;
-            return;
-        }
-
-        // Skill 3: Predation ② - High-Speed Leap Bite (mid/long range)
-        if (leapCooldown <= 0 && distSqr > 36.0D && distSqr <= 484.0D) {
-            performLeapBite(serverLevel, target);
-            leapCooldown = getPhase() >= 2 ? 90 : 130;
-            return;
-        }
-
-        // Skill 4: Active Summon
-        if (summonCooldown <= 0) {
-            triggerActionAnim("summon", 30);
-            summonSpiderWave(serverLevel, getPhase() >= 2 ? 10 : 5);
-            summonCooldown = getPhase() >= 2 ? 140 : 200;
+        double distanceSq = distanceToSqr(target);
+        // Declaration order gives special attacks priority over a normal bite.
+        for (SpiderAction action : ACTIONS) {
+            if (combatTicks >= readyAt.getOrDefault(action, action.initialDelay)
+                    && action.inRange(distanceSq, getPhase() >= 2)
+                    && (action != SpiderAction.LEAP || onGround())) {
+                startAction(action, target);
+                break;
+            }
         }
     }
 
-    private void performHighSpeedSlash(ServerLevel level, LivingEntity primaryTarget) {
-        triggerActionAnim("slash", 25);
-        this.playSound(ModSounds.POISON_SPIDER_GOD_SLASH.get(), 2.5F, 1.2F);
-
-        AABB slashBox = this.getBoundingBox().inflate(5.5D, 2.0D, 5.5D);
-        List<LivingEntity> targets = level.getEntitiesOfClass(LivingEntity.class, slashBox,
-                e -> e != this && e.isAlive() && !(e instanceof InsectMinion m && this.getUUID().equals(m.getOwnerBossUUID())));
-
-        float slashDmg = getPhase() >= 2 ? 32.0F : 24.0F;
-        for (LivingEntity victim : targets) {
-            victim.invulnerableTime = 0;
-            victim.hurt(this.damageSources().mobAttack(this), slashDmg);
-            applyVenomDebuffs(victim);
+    private void tickAction(ServerLevel level, SpiderAction action, int tick) {
+        int offset = tick - action.impact;
+        switch (action) {
+            case BITE -> {
+                if (offset == 0 && canReachTarget(4.5)) doHurtTarget(actionTarget);
+            }
+            case SLASH -> {
+                if (offset == 0) performHighSpeedSlash(level);
+            }
+            case RESTRAINT -> tickFangRestraint(level, offset);
+            case LEAP -> tickLeapBite(level, offset);
+            case WEB -> tickWeb(level, offset);
+            case VENOM -> tickVenom(level, offset);
+            case QUAKE -> tickQuake(level, offset);
+            case SUMMON -> {
+                if (offset == 0) summonSpiderWave(level, getPhase() >= 2 ? 10 : 5);
+            }
+            case ROAR -> {
+                if (offset == 0) playSound(ModSounds.POISON_SPIDER_GOD_ROAR.get(), 4, 0.8F);
+            }
         }
-
-        level.sendParticles(ParticleTypes.SWEEP_ATTACK,
-                primaryTarget.getX(), primaryTarget.getY() + 1.2D, primaryTarget.getZ(),
-                8, 2.0D, 0.8D, 2.0D, 0.1D);
     }
 
-    private void startFangRestraint(LivingEntity target) {
-        this.restrainedTargetUUID = target.getUUID();
-        this.restraintTicksRemaining = 60; // 3 seconds restraint
-        triggerActionAnim("restraint", 60);
-        this.playSound(SoundEvents.SPIDER_AMBIENT, 2.5F, 0.5F);
+    private boolean canReachTarget(double reach) {
+        return validVictim(actionTarget) && distanceToSqr(actionTarget) <= reach * reach
+                && hasLineOfSight(actionTarget);
     }
 
-    private void tickFangRestraint(ServerLevel level) {
-        restraintTicksRemaining--;
-        if (restrainedTargetUUID == null) {
-            restraintTicksRemaining = 0;
+    private void performHighSpeedSlash(ServerLevel level) {
+        playSound(ModSounds.POISON_SPIDER_GOD_SLASH.get(), 2.5F, 1.2F);
+        for (LivingEntity victim : nearby(level, position(), 9, 3)) {
+            if (victim.hurt(damageSources().mobAttack(this), getPhase() >= 2 ? 32 : 24)) {
+                applyVenomDebuffs(victim);
+            }
+        }
+        ring(level, ParticleTypes.SWEEP_ATTACK, position().add(0, 1, 0), 5, 12);
+    }
+
+    private void tickFangRestraint(ServerLevel level, int offset) {
+        if (offset == -5) playSound(SoundEvents.SPIDER_AMBIENT, 2.5F, 0.5F);
+        if (offset < 0 || offset > 48 || actionTarget == null) return;
+        Vec3 hold = position().add(Vec3.directionFromRotation(0, actionYaw).scale(3.8)).add(0, 1.2, 0);
+        if (!canReachTarget(offset == 0 ? 8 : 6)
+                || !level.noCollision(actionTarget, actionTarget.getBoundingBox().move(hold.subtract(actionTarget.position())))) {
+            actionTarget = null;
             return;
         }
-        Entity entity = level.getEntity(restrainedTargetUUID);
-        if (!(entity instanceof LivingEntity victim) || !victim.isAlive()) {
-            restrainedTargetUUID = null;
-            restraintTicksRemaining = 0;
-            return;
-        }
-
-        // Hold target directly in front of the chelicerae / fangs
-        Vec3 look = Vec3.directionFromRotation(0.0F, this.getYRot()).normalize();
-        double holdX = this.getX() + look.x * 3.8D;
-        double holdY = this.getY() + 1.2D;
-        double holdZ = this.getZ() + look.z * 3.8D;
-
-        victim.teleportTo(holdX, holdY, holdZ);
-        victim.setDeltaMovement(Vec3.ZERO);
-        victim.hurtMarked = true;
-        victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 20, 9, false, false));
-
-        if (restraintTicksRemaining % 15 == 0) {
-            victim.invulnerableTime = 0;
-            victim.hurt(this.damageSources().mobAttack(this), 18.0F);
-            applyVenomDebuffs(victim);
-            this.heal(20.0F);
-            level.sendParticles(ParticleTypes.CRIMSON_SPORE, holdX, holdY, holdZ, 12, 0.5, 0.5, 0.5, 0.05);
-        }
-
-        if (restraintTicksRemaining <= 0) {
-            restrainedTargetUUID = null;
+        actionTarget.teleportTo(hold.x, hold.y, hold.z);
+        actionTarget.setDeltaMovement(Vec3.ZERO);
+        actionTarget.hurtMarked = true;
+        actionTarget.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 10, 9, false, false));
+        if (offset % 15 == 0 && actionTarget.hurt(damageSources().mobAttack(this), 18)) {
+            applyVenomDebuffs(actionTarget);
+            heal(20);
+            level.sendParticles(ParticleTypes.CRIMSON_SPORE, hold.x, hold.y, hold.z, 12, 0.5, 0.5, 0.5, 0.05);
         }
     }
 
-    private void performLeapBite(ServerLevel level, LivingEntity target) {
-        triggerActionAnim("leap", 24);
-        Vec3 delta = target.position().subtract(this.position());
-        Vec3 velocity = delta.normalize().scale(1.8D).add(0.0D, 0.45D, 0.0D);
-        this.setDeltaMovement(velocity);
-        this.hasImpulse = true;
+    private void tickLeapBite(ServerLevel level, int offset) {
+        if (offset == 0) {
+            Vec3 direction = Vec3.directionFromRotation(0, actionYaw);
+            double speed = Math.min(3.8, aim.subtract(position()).horizontalDistance() / 5.3);
+            setDeltaMovement(direction.scale(speed).add(0, 0.52, 0));
+            hasImpulse = true;
+        }
+        if (offset > 0 && offset <= 14 && canReachTarget(4.5)) {
+            float damage = getPhase() >= 2 ? 36 : 28;
+            if (actionTarget.hurt(damageSources().mobAttack(this), damage)) {
+                applyVenomDebuffs(actionTarget);
+                heal(damage * 0.75F);
+                level.sendParticles(ParticleTypes.DAMAGE_INDICATOR, actionTarget.getX(), actionTarget.getY() + 1,
+                        actionTarget.getZ(), 10, 0.6, 0.6, 0.6, 0.1);
+            }
+            actionTarget = null; // One bite per flight, even if blocked.
+        }
+    }
 
-        float biteDmg = getPhase() >= 2 ? 36.0F : 28.0F;
-        if (this.distanceToSqr(target) <= 100.0D) {
-            target.hurt(this.damageSources().mobAttack(this), biteDmg);
-            applyVenomDebuffs(target);
-            // HP drain / life-steal
-            this.heal(biteDmg * 0.75F);
-            level.sendParticles(ParticleTypes.DAMAGE_INDICATOR,
-                    target.getX(), target.getY() + 1.0D, target.getZ(),
-                    10, 0.6, 0.6, 0.6, 0.1);
+    private List<LivingEntity> nearby(ServerLevel level, Vec3 center, double radius, double height) {
+        AABB box = new AABB(center, center).inflate(radius, height, radius);
+        return level.getEntitiesOfClass(LivingEntity.class, box, e -> validVictim(e)
+                && e.position().subtract(center).horizontalDistanceSqr() <= radius * radius
+                && hasLineOfSight(e));
+    }
+
+    private void ring(ServerLevel level, ParticleOptions particle, Vec3 center, double radius, int points) {
+        for (int i = 0; i < points; i++) {
+            double angle = i * 2 * Math.PI / points;
+            level.sendParticles(particle, center.x + radius * Math.cos(angle), center.y + 0.15,
+                    center.z + radius * Math.sin(angle), 1, 0, 0, 0, 0);
+        }
+    }
+
+    private void tickWeb(ServerLevel level, int offset) {
+        if (offset < 0 && offset % 4 == 0) {
+            ring(level, ParticleTypes.END_ROD, aim, 3, 16);
+        }
+        if (offset != 0) return;
+        level.playSound(null, aim.x, aim.y, aim.z, SoundEvents.SLIME_SQUISH, getSoundSource(), 2, 1.4F);
+        level.sendParticles(ParticleTypes.POOF, aim.x, aim.y + 0.5, aim.z, 40, 1.4, 0.5, 1.4, 0.02);
+        for (LivingEntity victim : nearby(level, aim, 3, 2)) {
+            if (victim.hurt(damageSources().mobAttack(this), 8)) {
+                victim.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 3));
+            }
+        }
+    }
+
+    private void tickVenom(ServerLevel level, int offset) {
+        if (offset > 0) return;
+        Vec3 forward = Vec3.directionFromRotation(0, actionYaw);
+        if (offset < 0) {
+            if (offset % 4 != 0) return;
+            // Trace both edges of the locked cone during the wind-up.
+            for (int side : new int[]{-1, 1}) {
+                Vec3 edge = Vec3.directionFromRotation(0, actionYaw + side * FAN_ANGLE);
+                for (int r = 4; r <= 16; r += 2) {
+                    Vec3 p = position().add(edge.scale(r));
+                    level.sendParticles(ParticleTypes.HAPPY_VILLAGER, p.x, p.y + 0.35, p.z, 1, 0, 0, 0, 0);
+                }
+            }
+            return;
+        }
+        playSound(SoundEvents.LLAMA_SPIT, 3, 0.65F);
+        for (int i = -5; i <= 5; i++) {
+            Vec3 ray = Vec3.directionFromRotation(0, actionYaw + i * FAN_ANGLE / 5);
+            for (int r = 3; r <= 16; r += 2) {
+                Vec3 p = position().add(ray.scale(r));
+                level.sendParticles(ParticleTypes.ITEM_SLIME, p.x, p.y + 1, p.z, 4, 0.35, 0.4, 0.35, 0.05);
+            }
+        }
+        for (LivingEntity victim : nearby(level, position(), 16, 3)) {
+            Vec3 delta = victim.position().subtract(position());
+            if (forward.dot(delta) >= Math.cos(Math.toRadians(FAN_ANGLE)) * delta.horizontalDistance()
+                    && victim.hurt(damageSources().mobAttack(this), getPhase() >= 2 ? 16 : 12)) {
+                victim.addEffect(new MobEffectInstance(MobEffects.POISON, 80, 1));
+            }
+        }
+    }
+
+    private void tickQuake(ServerLevel level, int offset) {
+        if (offset < 0) {
+            if (offset % 5 == 0) ring(level, ParticleTypes.FLAME, position(), 3, 16);
+            return;
+        }
+        if (offset == 0) playSound(SoundEvents.GENERIC_EXPLODE, 3, 0.65F);
+        if (offset > 11) return;
+        double radius = 3 + offset;
+        ring(level, ParticleTypes.CLOUD, position(), radius, 32);
+        for (LivingEntity victim : nearby(level, position(), radius, 0.6)) {
+            Vec3 delta = victim.position().subtract(position());
+            if ((offset == 0 || delta.horizontalDistance() > radius - 1)
+                    && victim.onGround() && struck.add(victim.getUUID())
+                    && victim.hurt(damageSources().mobAttack(this), 22)) {
+                victim.knockback(1.4, -delta.x, -delta.z);
+            }
         }
     }
 
@@ -446,20 +515,13 @@ public class PoisonSpiderGodEntity extends AbstractInsectBoss implements GeoEnti
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "main_controller", 4, state -> {
+        controllers.add(new AnimationController<>(this, "main_controller", 1, state -> {
             if (this.isDeadOrDying()) {
                 return state.setAndContinue(ANIM_DEATH);
             }
             String action = this.entityData.get(DATA_ACTION_ANIM);
             if (!action.isEmpty()) {
-                return switch (action) {
-                    case "slash" -> state.setAndContinue(ANIM_SLASH);
-                    case "restraint" -> state.setAndContinue(ANIM_RESTRAINT);
-                    case "leap" -> state.setAndContinue(ANIM_LEAP);
-                    case "roar" -> state.setAndContinue(ANIM_ROAR);
-                    case "summon" -> state.setAndContinue(ANIM_SUMMON);
-                    default -> state.setAndContinue(ANIM_IDLE);
-                };
+                return state.setAndContinue(SpiderAction.valueOf(action).animation);
             }
             if (state.isMoving()) {
                 return state.setAndContinue(ANIM_WALK);

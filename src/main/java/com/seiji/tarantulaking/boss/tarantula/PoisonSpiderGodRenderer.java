@@ -11,4 +11,10 @@ public class PoisonSpiderGodRenderer extends GeoEntityRenderer<PoisonSpiderGodEn
         // Automatically renders goliath_tarantula_glowmask.png for glowing red eyes in the dark
         this.addRenderLayer(new AutoGlowingGeoLayer<>(this));
     }
+
+    @Override
+    protected float getDeathMaxRotation(PoisonSpiderGodEntity entity) {
+        // Let the leg curl and body collapse play without the vanilla sideways flip.
+        return 0;
+    }
 }
