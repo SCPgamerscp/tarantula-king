@@ -1,0 +1,19 @@
+{
+  "creativetab.tarantulaking.insect_boss_tab": "Tarantula King (Insect Boss Series)",
+  "entity.tarantulaking.poison_spider_god": "Poison Spider God",
+  "entity.tarantulaking.venom_minion_spider": "Venom Minion Spider",
+  "entity.tarantulaking.venom_minion_cave_spider": "Venom Minion Cave Spider",
+  "item.tarantulaking.tarantula_summon_idol": "Poison Spider Summon Idol",
+  "item.tarantulaking.venom_god_sword": "Venom God Sword",
+  "item.tarantulaking.spider_leg": "Spider Leg",
+  "item.tarantulaking.poison_spider_god_spawn_egg": "Poison Spider God Spawn Egg",
+  "effect.tarantulaking.lethal_poisoning": "Lethal Poisoning",
+  "effect.tarantulaking.spider_leg_blessing": "Spider God's Blessing",
+  "tooltip.tarantulaking.tarantula_summon_idol": "Right-click a block to summon the Poison Spider God",
+  "tooltip.tarantulaking.venom_god_sword.hit": "On Hit: Inflicts Lethal Poisoning + Poison Lv.20",
+  "tooltip.tarantulaking.venom_god_sword.heal": "Right-Click: Heals 40 HP (5s cooldown)",
+  "tooltip.tarantulaking.venom_god_sword.unbreakable": "Unbreakable",
+  "tooltip.tarantulaking.spider_leg": "30 min: 95% Damage Reduction & 3x Attack Damage (Always Edible)",
+  "subtitles.tarantulaking.poison_spider_god.roar": "Poison Spider God roars",
+  "subtitles.tarantulaking.poison_spider_god.slash": "Poison Spider God slashes"
+}

@@ -1,0 +1,22 @@
+{
+  "music.poison_spider_god_bgm": {
+    "sounds": [
+      {
+        "name": "tarantulaking:music/poison_spider_god_bgm",
+        "stream": true
+      }
+    ]
+  },
+  "entity.poison_spider_god.roar": {
+    "subtitle": "subtitles.tarantulaking.poison_spider_god.roar",
+    "sounds": [
+      "tarantulaking:entity/poison_spider_god/roar"
+    ]
+  },
+  "entity.poison_spider_god.slash": {
+    "subtitle": "subtitles.tarantulaking.poison_spider_god.slash",
+    "sounds": [
+      "tarantulaking:entity/poison_spider_god/slash"
+    ]
+  }
+}

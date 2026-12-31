@@ -1,0 +1,19 @@
+{
+  "creativetab.tarantulaking.insect_boss_tab": "タランチュラキング（虫ボスシリーズ）",
+  "entity.tarantulaking.poison_spider_god": "毒蜘蛛の神",
+  "entity.tarantulaking.venom_minion_spider": "毒蜘蛛の眷属",
+  "entity.tarantulaking.venom_minion_cave_spider": "毒洞窟蜘蛛の眷属",
+  "item.tarantulaking.tarantula_summon_idol": "毒蜘蛛の召喚符",
+  "item.tarantulaking.venom_god_sword": "毒蜘蛛の神剣",
+  "item.tarantulaking.spider_leg": "クモの足",
+  "item.tarantulaking.poison_spider_god_spawn_egg": "毒蜘蛛の神のスポーンエッグ",
+  "effect.tarantulaking.lethal_poisoning": "致死毒化",
+  "effect.tarantulaking.spider_leg_blessing": "蜘蛛神の加護",
+  "tooltip.tarantulaking.tarantula_summon_idol": "右クリックで『毒蜘蛛の神』を召喚する",
+  "tooltip.tarantulaking.venom_god_sword.hit": "攻撃時: 致死毒化 + 毒Lv.20 を付与",
+  "tooltip.tarantulaking.venom_god_sword.heal": "右クリック: HPを40回復（クールダウン5秒）",
+  "tooltip.tarantulaking.venom_god_sword.unbreakable": "破壊不可",
+  "tooltip.tarantulaking.spider_leg": "30分間 被ダメージ95%軽減・攻撃力3倍（満腹でも飲食可）",
+  "subtitles.tarantulaking.poison_spider_god.roar": "毒蜘蛛の神が咆哮する",
+  "subtitles.tarantulaking.poison_spider_god.slash": "毒蜘蛛の神が斬撃を放つ"
+}

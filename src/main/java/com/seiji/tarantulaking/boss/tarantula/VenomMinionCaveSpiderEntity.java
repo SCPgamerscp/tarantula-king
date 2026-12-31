@@ -1,0 +1,89 @@
+package com.seiji.tarantulaking.boss.tarantula;
+
+import com.seiji.tarantulaking.core.boss.AbstractInsectBoss;
+import com.seiji.tarantulaking.core.boss.InsectMinion;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.CaveSpider;
+import net.minecraft.world.level.Level;
+
+import javax.annotation.Nullable;
+import java.util.UUID;
+
+public class VenomMinionCaveSpiderEntity extends CaveSpider implements InsectMinion {
+    @Nullable
+    private UUID ownerBossUUID;
+
+    public VenomMinionCaveSpiderEntity(EntityType<? extends CaveSpider> type, Level level) {
+        super(type, level);
+    }
+
+    public static AttributeSupplier.Builder createAttributes() {
+        return CaveSpider.createCaveSpider()
+                .add(Attributes.MAX_HEALTH, 40.0D)
+                .add(Attributes.ATTACK_DAMAGE, 15.0D)
+                .add(Attributes.MOVEMENT_SPEED, 0.38D)
+                .add(Attributes.FOLLOW_RANGE, 48.0D);
+    }
+
+    @Override
+    @Nullable
+    public UUID getOwnerBossUUID() {
+        return ownerBossUUID;
+    }
+
+    @Override
+    public void setOwnerBossUUID(@Nullable UUID uuid) {
+        this.ownerBossUUID = uuid;
+    }
+
+    @Override
+    public void setTarget(@Nullable LivingEntity target) {
+        if (target != null && ownerBossUUID != null) {
+            if (target.getUUID().equals(ownerBossUUID)) {
+                return;
+            }
+            if (target instanceof InsectMinion other && ownerBossUUID.equals(other.getOwnerBossUUID())) {
+                return;
+            }
+        }
+        super.setTarget(target);
+    }
+
+    @Override
+    protected void customServerAiStep() {
+        super.customServerAiStep();
+        if (ownerBossUUID != null && this.level() instanceof ServerLevel serverLevel) {
+            Entity owner = serverLevel.getEntity(ownerBossUUID);
+            if (!(owner instanceof AbstractInsectBoss boss) || !boss.isAlive()) {
+                this.discard();
+                return;
+            }
+            LivingEntity bossTarget = boss.getTarget();
+            if (bossTarget != null && bossTarget.isAlive() && this.getTarget() != bossTarget) {
+                this.setTarget(bossTarget);
+            }
+        }
+    }
+
+    @Override
+    public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        if (ownerBossUUID != null) {
+            tag.putUUID("OwnerBossUUID", ownerBossUUID);
+        }
+    }
+
+    @Override
+    public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        if (tag.hasUUID("OwnerBossUUID")) {
+            this.ownerBossUUID = tag.getUUID("OwnerBossUUID");
+        }
+    }
+}
