@@ -1,6 +1,7 @@
 package com.seiji.tarantulaking.boss.earwig;
 
 import com.seiji.tarantulaking.core.boss.AbstractInsectBoss;
+import com.seiji.tarantulaking.core.boss.BossAnimationController;
 import com.seiji.tarantulaking.core.boss.InsectMinion;
 import com.seiji.tarantulaking.core.network.BossDomainType;
 import com.seiji.tarantulaking.core.network.ModNetwork;
@@ -74,6 +75,8 @@ import java.util.UUID;
  * - ドロップ: 専用武器『ハサミムシの尻尾』 + シュルカーボックス2箱満タンの『ハサミムシの肉』(3,456個)
  */
 public class UnderworldEarwigEntity extends AbstractInsectBoss implements GeoEntity {
+    // Last closed pose before attack_pincer starts retracting.
+    private static final int CLAMP_HOLD_FRAME = 30;
     private static final int MAX_MINIONS = 4;
     private static final int MINION_RESUMMON_INTERVAL = 240; // 12 seconds
     private static final int CLAMP_HOLD_TICKS = 60; // 3 seconds
@@ -81,6 +84,8 @@ public class UnderworldEarwigEntity extends AbstractInsectBoss implements GeoEnt
     private static final EntityDataAccessor<Integer> DATA_ACTION =
             SynchedEntityData.defineId(UnderworldEarwigEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_ACTION_SERIAL =
+            SynchedEntityData.defineId(UnderworldEarwigEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_ACTION_FRAME =
             SynchedEntityData.defineId(UnderworldEarwigEntity.class, EntityDataSerializers.INT);
 
     private static final RawAnimation IDLE_ANIM = RawAnimation.begin().thenLoop("animation.earwig.idle");
@@ -93,7 +98,7 @@ public class UnderworldEarwigEntity extends AbstractInsectBoss implements GeoEnt
     private final EnumMap<EarwigAction, Integer> cooldowns = new EnumMap<>(EarwigAction.class);
     @Nullable
     private EarwigAction currentAction;
-    private int actionTick;
+    private int actionStartedAt;
 
     @Nullable
     private UUID clampedTargetUUID;
@@ -141,6 +146,7 @@ public class UnderworldEarwigEntity extends AbstractInsectBoss implements GeoEnt
         super.defineSynchedData();
         this.entityData.define(DATA_ACTION, -1);
         this.entityData.define(DATA_ACTION_SERIAL, 0);
+        this.entityData.define(DATA_ACTION_FRAME, -1);
     }
 
     @Override
@@ -222,6 +228,12 @@ public class UnderworldEarwigEntity extends AbstractInsectBoss implements GeoEnt
             advancePhase(2);
         }
 
+        // Goal.tick() can run only every other tick. Advance the clip on the same
+        // 20 Hz clock as damage and restraint, skipping the tick that selected it.
+        if (currentAction != null && actionStartedAt != tickCount) {
+            tickAction();
+        }
+
         // Tick down action cooldowns
         for (EarwigAction a : EarwigAction.values()) {
             int cd = cooldowns.get(a);
@@ -300,10 +312,29 @@ public class UnderworldEarwigEntity extends AbstractInsectBoss implements GeoEnt
     }
 
     private void startAction(EarwigAction action) {
+        // A phase change can replace an active clamp. Do not deal invisible hold damage.
+        this.clampedTargetUUID = null;
+        this.clampRemainingTicks = 0;
         this.currentAction = action;
-        this.actionTick = 0;
+        this.actionStartedAt = tickCount;
+        this.entityData.set(DATA_ACTION_FRAME, 0);
         this.entityData.set(DATA_ACTION, action.ordinal());
         this.entityData.set(DATA_ACTION_SERIAL, this.entityData.get(DATA_ACTION_SERIAL) + 1);
+    }
+
+    private void tickAction() {
+        int frame = entityData.get(DATA_ACTION_FRAME);
+        if (currentAction == EarwigAction.CLAMP && frame == CLAMP_HOLD_FRAME && clampRemainingTicks > 0) {
+            return; // tickClampHold keeps running until release, including all four damage pulses.
+        }
+        frame++;
+        entityData.set(DATA_ACTION_FRAME, frame);
+        if (frame == currentAction.impact) {
+            executeActionImpact(currentAction, getTarget());
+        }
+        if (frame >= currentAction.duration) {
+            finishAction();
+        }
     }
 
     private void finishAction() {
@@ -313,7 +344,7 @@ public class UnderworldEarwigEntity extends AbstractInsectBoss implements GeoEnt
             cooldowns.put(this.currentAction, cd);
         }
         this.currentAction = null;
-        this.actionTick = 0;
+        this.entityData.set(DATA_ACTION_FRAME, -1);
         this.entityData.set(DATA_ACTION, -1);
     }
 
@@ -443,7 +474,7 @@ public class UnderworldEarwigEntity extends AbstractInsectBoss implements GeoEnt
     @Override
     public boolean hurt(DamageSource source, float amount) {
         boolean hurt = super.hurt(source, amount);
-        if (hurt && !this.level().isClientSide && this.isAlive()) {
+        if (hurt && !this.level().isClientSide && this.isAlive() && currentAction == null) {
             this.triggerAnim("hurt_controller", "hurt");
         }
         return hurt;
@@ -539,7 +570,8 @@ public class UnderworldEarwigEntity extends AbstractInsectBoss implements GeoEnt
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "main_controller", 4, state -> {
+        controllers.add(new BossAnimationController<>(this, 4,
+                () -> isDeadOrDying() ? -1 : entityData.get(DATA_ACTION_FRAME), state -> {
             if (this.isDeadOrDying()) {
                 return state.setAndContinue(DEATH_ANIM);
             }
@@ -559,8 +591,10 @@ public class UnderworldEarwigEntity extends AbstractInsectBoss implements GeoEnt
             return state.setAndContinue(IDLE_ANIM);
         }));
 
-        controllers.add(new AnimationController<>(this, "hurt_controller", 0, state -> PlayState.STOP)
-                .triggerableAnim("hurt", HURT_ANIM));
+        controllers.add(new AnimationController<>(this, "hurt_controller", 0, state ->
+                !isDeadOrDying() && entityData.get(DATA_ACTION) < 0 && state.getController().isPlayingTriggeredAnimation()
+                        ? PlayState.CONTINUE : PlayState.STOP)
+                .triggerableAnim("hurt", HURT_ANIM).receiveTriggeredAnimations());
     }
 
     @Override
@@ -592,13 +626,6 @@ public class UnderworldEarwigEntity extends AbstractInsectBoss implements GeoEnt
                 UnderworldEarwigEntity.this.getNavigation().stop();
                 if (target != null && target.isAlive()) {
                     UnderworldEarwigEntity.this.getLookControl().setLookAt(target, 30.0F, 30.0F);
-                }
-                actionTick++;
-                if (actionTick == currentAction.impact) {
-                    executeActionImpact(currentAction, target);
-                }
-                if (actionTick >= currentAction.duration) {
-                    finishAction();
                 }
                 return;
             }
