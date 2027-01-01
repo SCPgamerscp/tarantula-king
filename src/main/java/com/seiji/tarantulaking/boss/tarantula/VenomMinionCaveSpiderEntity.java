@@ -27,7 +27,7 @@ public class VenomMinionCaveSpiderEntity extends CaveSpider implements InsectMin
         return CaveSpider.createCaveSpider()
                 .add(Attributes.MAX_HEALTH, 40.0D)
                 .add(Attributes.ATTACK_DAMAGE, 15.0D)
-                .add(Attributes.MOVEMENT_SPEED, 0.38D)
+                .add(Attributes.MOVEMENT_SPEED, 0.27D)
                 .add(Attributes.FOLLOW_RANGE, 48.0D);
     }
 

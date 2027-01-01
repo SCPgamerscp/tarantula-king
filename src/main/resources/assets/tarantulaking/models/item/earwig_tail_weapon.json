@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": {
+    "layer0": "tarantulaking:item/earwig_tail_weapon"
+  }
+}

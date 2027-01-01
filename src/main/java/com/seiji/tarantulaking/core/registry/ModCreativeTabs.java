@@ -22,6 +22,11 @@ public class ModCreativeTabs {
                         output.accept(ModItems.VENOM_GOD_SWORD.get());
                         output.accept(ModItems.SPIDER_LEG.get());
                         output.accept(ModItems.POISON_SPIDER_GOD_SPAWN_EGG.get());
+
+                        output.accept(ModItems.EARWIG_SUMMON_IDOL.get());
+                        output.accept(ModItems.EARWIG_TAIL_WEAPON.get());
+                        output.accept(ModItems.EARWIG_MEAT.get());
+                        output.accept(ModItems.UNDERWORLD_EARWIG_SPAWN_EGG.get());
                     })
                     .build());
 }

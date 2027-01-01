@@ -9,27 +9,37 @@ import net.minecraftforge.network.NetworkEvent;
 import java.util.function.Supplier;
 
 public class PoisonMoonSyncPacket {
-    private final boolean poisonMoonActive;
+    private final boolean active;
     private final int bossEntityId;
+    private final BossDomainType domainType;
 
-    public PoisonMoonSyncPacket(boolean poisonMoonActive, int bossEntityId) {
-        this.poisonMoonActive = poisonMoonActive;
+    public PoisonMoonSyncPacket(boolean active, int bossEntityId) {
+        this(active, bossEntityId, BossDomainType.POISON_MOON);
+    }
+
+    public PoisonMoonSyncPacket(boolean active, int bossEntityId, BossDomainType domainType) {
+        this.active = active;
         this.bossEntityId = bossEntityId;
+        this.domainType = domainType;
     }
 
     public static void encode(PoisonMoonSyncPacket msg, FriendlyByteBuf buf) {
-        buf.writeBoolean(msg.poisonMoonActive);
+        buf.writeBoolean(msg.active);
         buf.writeInt(msg.bossEntityId);
+        buf.writeVarInt(msg.domainType.getId());
     }
 
     public static PoisonMoonSyncPacket decode(FriendlyByteBuf buf) {
-        return new PoisonMoonSyncPacket(buf.readBoolean(), buf.readInt());
+        boolean active = buf.readBoolean();
+        int bossId = buf.readInt();
+        BossDomainType type = BossDomainType.byId(buf.readVarInt());
+        return new PoisonMoonSyncPacket(active, bossId, type);
     }
 
     public static void handle(PoisonMoonSyncPacket msg, Supplier<NetworkEvent.Context> ctx) {
         ctx.get().enqueueWork(() ->
                 DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
-                        PoisonMoonClientHandler.updateState(msg.poisonMoonActive, msg.bossEntityId))
+                        PoisonMoonClientHandler.updateState(msg.active, msg.bossEntityId, msg.domainType))
         );
         ctx.get().setPacketHandled(true);
     }

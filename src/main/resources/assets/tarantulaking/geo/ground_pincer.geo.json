@@ -1,0 +1,387 @@
+{
+  "format_version": "1.12.0",
+  "minecraft:geometry": [
+    {
+      "description": {
+        "identifier": "geometry.ground_pincer",
+        "texture_width": 128,
+        "texture_height": 128,
+        "visible_bounds_width": 4,
+        "visible_bounds_height": 4,
+        "visible_bounds_offset": [
+          0,
+          1.5,
+          0
+        ]
+      },
+      "bones": [
+        {
+          "name": "root",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "base_ring",
+          "parent": "root",
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "cubes": [
+            {
+              "origin": [
+                -14,
+                0,
+                -14
+              ],
+              "size": [
+                28,
+                2,
+                28
+              ],
+              "uv": [
+                0,
+                0
+              ]
+            }
+          ]
+        },
+        {
+          "name": "pincer_rise",
+          "parent": "root",
+          "pivot": [
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "pincer_L",
+          "parent": "pincer_rise",
+          "pivot": [
+            9,
+            2,
+            0
+          ],
+          "cubes": [
+            {
+              "origin": [
+                6,
+                0,
+                -3.5
+              ],
+              "size": [
+                6,
+                8,
+                7
+              ],
+              "uv": [
+                0,
+                32
+              ]
+            },
+            {
+              "origin": [
+                8.5,
+                7,
+                -3.5
+              ],
+              "size": [
+                5.5,
+                9,
+                7
+              ],
+              "uv": [
+                0,
+                36
+              ]
+            },
+            {
+              "origin": [
+                6.5,
+                11,
+                -1.5
+              ],
+              "size": [
+                2.5,
+                2.5,
+                3
+              ],
+              "uv": [
+                60,
+                32
+              ]
+            }
+          ]
+        },
+        {
+          "name": "pincer_L_mid",
+          "parent": "pincer_L",
+          "pivot": [
+            11,
+            16,
+            0
+          ],
+          "cubes": [
+            {
+              "origin": [
+                8,
+                15,
+                -3
+              ],
+              "size": [
+                5.5,
+                7,
+                6
+              ],
+              "uv": [
+                32,
+                32
+              ]
+            },
+            {
+              "origin": [
+                6,
+                21,
+                -2.5
+              ],
+              "size": [
+                5,
+                7,
+                5
+              ],
+              "uv": [
+                32,
+                38
+              ]
+            },
+            {
+              "origin": [
+                4,
+                21.5,
+                -1.5
+              ],
+              "size": [
+                2.5,
+                2.5,
+                3
+              ],
+              "uv": [
+                60,
+                32
+              ]
+            }
+          ]
+        },
+        {
+          "name": "pincer_L_tip",
+          "parent": "pincer_L_mid",
+          "pivot": [
+            8,
+            28,
+            0
+          ],
+          "cubes": [
+            {
+              "origin": [
+                3.5,
+                27,
+                -2
+              ],
+              "size": [
+                5.5,
+                5,
+                4
+              ],
+              "uv": [
+                60,
+                42
+              ]
+            },
+            {
+              "origin": [
+                1.0,
+                30.5,
+                -1.5
+              ],
+              "size": [
+                4.5,
+                3.5,
+                3
+              ],
+              "uv": [
+                64,
+                46
+              ]
+            }
+          ]
+        },
+        {
+          "name": "pincer_R",
+          "parent": "pincer_rise",
+          "pivot": [
+            -9,
+            2,
+            0
+          ],
+          "cubes": [
+            {
+              "origin": [
+                -12,
+                0,
+                -3.5
+              ],
+              "size": [
+                6,
+                8,
+                7
+              ],
+              "uv": [
+                0,
+                56
+              ]
+            },
+            {
+              "origin": [
+                -14,
+                7,
+                -3.5
+              ],
+              "size": [
+                5.5,
+                9,
+                7
+              ],
+              "uv": [
+                0,
+                60
+              ]
+            },
+            {
+              "origin": [
+                -9,
+                11,
+                -1.5
+              ],
+              "size": [
+                2.5,
+                2.5,
+                3
+              ],
+              "uv": [
+                60,
+                56
+              ]
+            }
+          ]
+        },
+        {
+          "name": "pincer_R_mid",
+          "parent": "pincer_R",
+          "pivot": [
+            -11,
+            16,
+            0
+          ],
+          "cubes": [
+            {
+              "origin": [
+                -13.5,
+                15,
+                -3
+              ],
+              "size": [
+                5.5,
+                7,
+                6
+              ],
+              "uv": [
+                32,
+                56
+              ]
+            },
+            {
+              "origin": [
+                -11,
+                21,
+                -2.5
+              ],
+              "size": [
+                5,
+                7,
+                5
+              ],
+              "uv": [
+                32,
+                62
+              ]
+            },
+            {
+              "origin": [
+                -6.5,
+                21.5,
+                -1.5
+              ],
+              "size": [
+                2.5,
+                2.5,
+                3
+              ],
+              "uv": [
+                60,
+                56
+              ]
+            }
+          ]
+        },
+        {
+          "name": "pincer_R_tip",
+          "parent": "pincer_R_mid",
+          "pivot": [
+            -8,
+            28,
+            0
+          ],
+          "cubes": [
+            {
+              "origin": [
+                -9,
+                27,
+                -2
+              ],
+              "size": [
+                5.5,
+                5,
+                4
+              ],
+              "uv": [
+                60,
+                66
+              ]
+            },
+            {
+              "origin": [
+                -5.5,
+                30.5,
+                -1.5
+              ],
+              "size": [
+                4.5,
+                3.5,
+                3
+              ],
+              "uv": [
+                64,
+                70
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

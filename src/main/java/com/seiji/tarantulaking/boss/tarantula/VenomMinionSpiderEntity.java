@@ -27,7 +27,7 @@ public class VenomMinionSpiderEntity extends Spider implements InsectMinion {
         return Spider.createAttributes()
                 .add(Attributes.MAX_HEALTH, 40.0D)
                 .add(Attributes.ATTACK_DAMAGE, 15.0D)
-                .add(Attributes.MOVEMENT_SPEED, 0.36D)
+                .add(Attributes.MOVEMENT_SPEED, 0.26D)
                 .add(Attributes.FOLLOW_RANGE, 48.0D);
     }
 

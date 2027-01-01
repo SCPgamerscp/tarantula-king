@@ -1,6 +1,8 @@
 package com.seiji.tarantulaking;
 
 import com.mojang.logging.LogUtils;
+import com.seiji.tarantulaking.boss.earwig.SmallEarwigEntity;
+import com.seiji.tarantulaking.boss.earwig.UnderworldEarwigEntity;
 import com.seiji.tarantulaking.boss.tarantula.PoisonSpiderGodEntity;
 import com.seiji.tarantulaking.boss.tarantula.VenomMinionCaveSpiderEntity;
 import com.seiji.tarantulaking.boss.tarantula.VenomMinionSpiderEntity;
@@ -46,5 +48,7 @@ public class TarantulaKingMod {
         event.put(ModEntities.POISON_SPIDER_GOD.get(), PoisonSpiderGodEntity.createAttributes().build());
         event.put(ModEntities.VENOM_MINION_SPIDER.get(), VenomMinionSpiderEntity.createAttributes().build());
         event.put(ModEntities.VENOM_MINION_CAVE_SPIDER.get(), VenomMinionCaveSpiderEntity.createAttributes().build());
+        event.put(ModEntities.UNDERWORLD_EARWIG.get(), UnderworldEarwigEntity.createAttributes().build());
+        event.put(ModEntities.SMALL_EARWIG.get(), SmallEarwigEntity.createAttributes().build());
     }
 }

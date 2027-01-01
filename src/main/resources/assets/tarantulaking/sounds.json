@@ -18,5 +18,25 @@
     "sounds": [
       "tarantulaking:entity/poison_spider_god/slash"
     ]
+  },
+  "music.underworld_earwig_bgm": {
+    "sounds": [
+      {
+        "name": "tarantulaking:music/underworld_earwig_bgm",
+        "stream": true
+      }
+    ]
+  },
+  "entity.underworld_earwig.roar": {
+    "subtitle": "subtitles.tarantulaking.underworld_earwig.roar",
+    "sounds": [
+      "tarantulaking:entity/underworld_earwig/roar"
+    ]
+  },
+  "entity.underworld_earwig.snap": {
+    "subtitle": "subtitles.tarantulaking.underworld_earwig.snap",
+    "sounds": [
+      "tarantulaking:entity/underworld_earwig/snap"
+    ]
   }
 }
