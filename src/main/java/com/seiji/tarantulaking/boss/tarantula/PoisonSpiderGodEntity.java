@@ -1,6 +1,7 @@
 package com.seiji.tarantulaking.boss.tarantula;
 
 import com.seiji.tarantulaking.core.boss.AbstractInsectBoss;
+import com.seiji.tarantulaking.core.boss.BossAnimationController;
 import com.seiji.tarantulaking.core.boss.InsectMinion;
 import com.seiji.tarantulaking.core.network.ModNetwork;
 import com.seiji.tarantulaking.core.network.PoisonMoonSyncPacket;
@@ -46,7 +47,6 @@ import net.minecraft.world.phys.Vec3;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.core.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.core.animation.AnimatableManager;
-import software.bernie.geckolib.core.animation.AnimationController;
 import software.bernie.geckolib.core.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
@@ -78,6 +78,8 @@ public class PoisonSpiderGodEntity extends AbstractInsectBoss implements GeoEnti
 
     private static final EntityDataAccessor<String> DATA_ACTION_ANIM =
             SynchedEntityData.defineId(PoisonSpiderGodEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Integer> DATA_ACTION_FRAME =
+            SynchedEntityData.defineId(PoisonSpiderGodEntity.class, EntityDataSerializers.INT);
 
     private final AnimatableInstanceCache animCache = GeckoLibUtil.createInstanceCache(this);
     private final Set<UUID> activeMinions = new HashSet<>();
@@ -90,7 +92,6 @@ public class PoisonSpiderGodEntity extends AbstractInsectBoss implements GeoEnti
     private int phase2SwarmTicker;
     @Nullable private SpiderAction currentAction;
     @Nullable private LivingEntity actionTarget;
-    private int actionTick;
     private float actionYaw;
     private Vec3 aim = Vec3.ZERO;
 
@@ -113,6 +114,7 @@ public class PoisonSpiderGodEntity extends AbstractInsectBoss implements GeoEnti
     protected void defineSynchedData() {
         super.defineSynchedData();
         this.entityData.define(DATA_ACTION_ANIM, "");
+        this.entityData.define(DATA_ACTION_FRAME, -1);
     }
 
     @Override
@@ -200,7 +202,7 @@ public class PoisonSpiderGodEntity extends AbstractInsectBoss implements GeoEnti
 
     private void startAction(SpiderAction action, @Nullable LivingEntity target) {
         currentAction = action;
-        actionTick = 0;
+        entityData.set(DATA_ACTION_FRAME, 0);
         actionTarget = target;
         aim = target == null ? position() : target.position();
         actionYaw = target == null ? getYRot() :
@@ -247,11 +249,14 @@ public class PoisonSpiderGodEntity extends AbstractInsectBoss implements GeoEnti
         if (currentAction != null) {
             getNavigation().stop();
             faceAim();
-            tickAction(level, currentAction, ++actionTick);
+            int actionTick = entityData.get(DATA_ACTION_FRAME) + 1;
+            entityData.set(DATA_ACTION_FRAME, actionTick);
+            tickAction(level, currentAction, actionTick);
             if (actionTick >= currentAction.duration) {
                 currentAction = null;
                 actionTarget = null;
                 entityData.set(DATA_ACTION_ANIM, "");
+                entityData.set(DATA_ACTION_FRAME, -1);
             }
             return;
         }
@@ -515,7 +520,8 @@ public class PoisonSpiderGodEntity extends AbstractInsectBoss implements GeoEnti
 
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
-        controllers.add(new AnimationController<>(this, "main_controller", 1, state -> {
+        controllers.add(new BossAnimationController<>(this, 1,
+                () -> isDeadOrDying() ? -1 : entityData.get(DATA_ACTION_FRAME), state -> {
             if (this.isDeadOrDying()) {
                 return state.setAndContinue(ANIM_DEATH);
             }

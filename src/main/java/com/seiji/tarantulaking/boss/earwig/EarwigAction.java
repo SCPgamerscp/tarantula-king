@@ -10,11 +10,11 @@ enum EarwigAction {
     // 冥界の瘴気 (fan-wing AoE + Phase 2 transition)
     MIASMA("threat_wings", 68, 30, 80, 200, 145),
     // 冥界挟殺 (tail pincer clamp & restraint)
-    CLAMP("attack_pincer", 44, 18, 100, 180, 130),
+    CLAMP("attack_pincer", 44, 23, 100, 180, 130),
     // ハサミ薙ぎ払い (wide frontal pincer sweep)
     SWEEP("attack_pincer", 44, 22, 35, 85, 60),
     // 冥界斬波 (mid-range piercing magic shockwave)
-    SLASH_WAVE("attack_pincer", 44, 20, 50, 120, 85),
+    SLASH_WAVE("attack_pincer", 44, 23, 50, 120, 85),
     // 噛みつき (fast close-range magic bite)
     BITE("attack_bite", 22, 11, 0, 24, 20);
 
